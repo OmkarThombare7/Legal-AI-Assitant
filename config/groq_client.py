@@ -1,23 +1,28 @@
 import os
-from groq import Groq
 from dotenv import load_dotenv
+from groq import Groq
 
-
-print("FINAL CHECK KEY:", repr(os.getenv("GROQ_API_KEY")))
-
-# ✅ Force load .env from root directory
+# Load .env from project root directory
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-env_path = os.path.join(BASE_DIR, ".env")
+ENV_PATH = os.path.join(BASE_DIR, ".env")
+load_dotenv(ENV_PATH)
 
-load_dotenv(env_path)
+SUPPORTED_MODELS = [
+    "openai/gpt-oss-120b",
+    "openai/gpt-oss-20b",
+    "qwen/qwen3.8-27b",
+    "allam-2-7b",
+]
+DEFAULT_MODEL = SUPPORTED_MODELS[0]
 
-api_key = os.getenv("GROQ_API_KEY")
 
-print("ENV PATH:", env_path)
-print("FILE EXISTS:", os.path.exists(env_path))
+def get_groq_client() -> Groq:
+    """Return an initialized Groq client or raise a clear configuration error."""
+    api_key = os.getenv("GROQ_API_KEY")
+    if not api_key:
+        raise ValueError("GROQ_API_KEY not found. Add it to your .env file.")
+    return Groq(api_key=api_key)
 
-if not api_key:
-    raise ValueError("❌ GROQ_API_KEY not found. Check .env file")
 
-# ✅ Single global client
-client = Groq(api_key=api_key)
+# Shared global client
+client = get_groq_client()

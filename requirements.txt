@@ -4,6 +4,10 @@ python-dotenv
 PyPDF2
 pytesseract
 Pillow
+python-docx
+pdfplumber
 langchain
+langchain-text-splitters
 faiss-cpu
 sentence-transformers
+fpdf2

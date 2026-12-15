@@ -1,40 +1,152 @@
+import io
+import os
+from typing import Any
+
+import docx
+import PyPDF2
 import pytesseract
 from PIL import Image
-import PyPDF2
-import io
 
-# ✅ Set Tesseract path (only once)
-pytesseract.pytesseract.tesseract_cmd = r"C:\Program Files\Tesseract-OCR\tesseract.exe"
+# Configure Tesseract path on Windows when available
+_DEFAULT_TESSERACT_PATH = r"C:\Program Files\Tesseract-OCR\tesseract.exe"
+if os.path.exists(_DEFAULT_TESSERACT_PATH):
+    pytesseract.pytesseract.tesseract_cmd = _DEFAULT_TESSERACT_PATH
 
 
-def load_file(uploaded_file):
-
+def _ocr_pdf_page(file_bytes: bytes, page_index: int) -> str:
+    """Attempt OCR on a scanned PDF page using pdfplumber + pytesseract."""
     try:
-        file_type = uploaded_file.name.split(".")[-1].lower()
+        import pdfplumber
 
-        # 📄 PDF Handling
-        if file_type == "pdf":
-            reader = PyPDF2.PdfReader(uploaded_file)
-            text = ""
+        with pdfplumber.open(io.BytesIO(file_bytes)) as pdf:
+            if page_index < len(pdf.pages):
+                page_image = pdf.pages[page_index].to_image(resolution=200).original
+                return pytesseract.image_to_string(page_image).strip()
+    except Exception:
+        return ""
+    return ""
 
-            for page in reader.pages:
-                page_text = page.extract_text()
-                if page_text:  # ✅ avoid None
-                    text += page_text
 
-            return text if text.strip() else "⚠️ No text found in PDF"
+def _extract_pdf_sections(file_bytes: bytes, filename: str) -> list[dict[str, Any]]:
+    """Extract text per page from a PDF, falling back to OCR for scanned pages."""
+    reader = PyPDF2.PdfReader(io.BytesIO(file_bytes))
+    sections: list[dict[str, Any]] = []
 
-        # 🖼️ Image Handling (OCR)
-        elif file_type in ["png", "jpg", "jpeg"]:
-            image = Image.open(uploaded_file)
-            text = pytesseract.image_to_string(image)
-            return text if text.strip() else "⚠️ No text detected in image"
+    for idx, page in enumerate(reader.pages):
+        page_text = (page.extract_text() or "").strip()
+        if not page_text:
+            page_text = _ocr_pdf_page(file_bytes, idx)
+        if page_text:
+            sections.append({"source": filename, "page": idx + 1, "text": page_text})
 
-        # 📃 TXT Handling
-        elif file_type == "txt":
-            return uploaded_file.read().decode("utf-8")
+    return sections
 
-        return "❌ Unsupported file type"
 
+def _extract_docx_sections(file_bytes: bytes, filename: str) -> list[dict[str, Any]]:
+    """Extract paragraphs and table rows from a DOCX document."""
+    document = docx.Document(io.BytesIO(file_bytes))
+    parts: list[str] = []
+
+    for para in document.paragraphs:
+        text = para.text.strip()
+        if text:
+            parts.append(text)
+
+    for table in document.tables:
+        for row in table.rows:
+            row_cells = [cell.text.strip() for cell in row.cells if cell.text.strip()]
+            if row_cells:
+                parts.append(" | ".join(row_cells))
+
+    combined = "\n".join(parts).strip()
+    return [{"source": filename, "page": 1, "text": combined}] if combined else []
+
+
+def _extract_image_sections(file_bytes: bytes, filename: str) -> list[dict[str, Any]]:
+    """Run OCR on an image file."""
+    image = Image.open(io.BytesIO(file_bytes))
+    text = pytesseract.image_to_string(image).strip()
+    return [{"source": filename, "page": 1, "text": text}] if text else []
+
+
+def _extract_txt_sections(file_bytes: bytes, filename: str) -> list[dict[str, Any]]:
+    """Decode plain text bytes using UTF-8 with latin-1 fallback."""
+    try:
+        text = file_bytes.decode("utf-8").strip()
+    except UnicodeDecodeError:
+        text = file_bytes.decode("latin-1").strip()
+    return [{"source": filename, "page": 1, "text": text}] if text else []
+
+
+def load_document_sections(uploaded_file: Any) -> list[dict[str, Any]]:
+    """Return a list of {source, page, text} sections extracted from an uploaded file."""
+    filename = getattr(uploaded_file, "name", "document")
+    file_type = filename.rsplit(".", 1)[-1].lower() if "." in filename else ""
+
+    if hasattr(uploaded_file, "seek"):
+        uploaded_file.seek(0)
+    file_bytes = uploaded_file.read()
+    if hasattr(uploaded_file, "seek"):
+        uploaded_file.seek(0)
+
+    extractors = {
+        "pdf": _extract_pdf_sections,
+        "docx": _extract_docx_sections,
+        "png": _extract_image_sections,
+        "jpg": _extract_image_sections,
+        "jpeg": _extract_image_sections,
+        "txt": _extract_txt_sections,
+    }
+    extractor = extractors.get(file_type)
+    if extractor is None:
+        raise ValueError(f"Unsupported file type: .{file_type or 'unknown'}")
+
+    return extractor(file_bytes, filename)
+
+
+def format_sections(sections: list[dict[str, Any]], include_source: bool = False) -> str:
+    """Format extracted sections into readable page-tagged text."""
+    blocks = []
+    for sec in sections:
+        label = (
+            f"[{sec['source']} | Page {sec['page']}]"
+            if include_source
+            else f"[Page {sec['page']}]"
+        )
+        blocks.append(f"{label}\n{sec['text']}")
+    return "\n\n".join(blocks)
+
+
+def load_file(uploaded_file: Any) -> str:
+    """Extract readable text from a single uploaded file."""
+    try:
+        sections = load_document_sections(uploaded_file)
+        if not sections:
+            return "⚠️ No text could be extracted from the file."
+        return format_sections(sections, include_source=False)
     except Exception as e:
         return f"❌ Error processing file: {e}"
+
+
+def load_multiple_files(uploaded_files: list[Any]) -> tuple[str, list[dict[str, Any]], list[str]]:
+    """Extract and combine sections across multiple uploaded files.
+
+    Returns:
+        (formatted_text, all_sections, warnings)
+    """
+    all_sections: list[dict[str, Any]] = []
+    warnings: list[str] = []
+
+    for uploaded_file in uploaded_files:
+        name = getattr(uploaded_file, "name", "document")
+        try:
+            sections = load_document_sections(uploaded_file)
+            if not sections:
+                warnings.append(f"No text found in {name}.")
+            else:
+                all_sections.extend(sections)
+        except Exception as e:
+            warnings.append(f"Failed to read {name}: {e}")
+
+    formatted = format_sections(all_sections, include_source=len(uploaded_files) > 1)
+    return formatted, all_sections, warnings
