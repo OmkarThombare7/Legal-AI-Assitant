@@ -2,12 +2,17 @@ from pathlib import Path
 from typing import Any
 import os
 
-from fastapi import FastAPI, File, Form, HTTPException, UploadFile
+from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import HTMLResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from config.groq_client import DEFAULT_MODEL, SUPPORTED_MODELS
+from config.groq_client import (
+    DEFAULT_LANGUAGE,
+    DEFAULT_MODEL,
+    SUPPORTED_LANGUAGES,
+    SUPPORTED_MODELS,
+)
 from utils.exporter import build_markdown_report, build_pdf_report
 from utils.file_loader import (
     extract_sections_from_bytes,
@@ -23,6 +28,15 @@ BASE_DIR = Path(__file__).resolve().parent
 STATIC_DIR = BASE_DIR / "static"
 
 app = FastAPI(title="Legal AI Assistant")
+
+
+@app.middleware("http")
+async def disable_static_cache(request: Request, call_next: Any) -> Response:
+    response = await call_next(request)
+    if request.url.path == "/" or request.url.path.startswith("/static/"):
+        response.headers["Cache-Control"] = "no-store, no-cache, must-revalidate"
+    return response
+
 
 if STATIC_DIR.exists():
     app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
@@ -45,9 +59,16 @@ def _validate_model(model: str | None) -> str:
     return DEFAULT_MODEL
 
 
+def _validate_language(language: str | None) -> str:
+    if language and language in SUPPORTED_LANGUAGES:
+        return language
+    return DEFAULT_LANGUAGE
+
+
 class SummarizeRequest(BaseModel):
     text: str
     model: str | None = DEFAULT_MODEL
+    language: str | None = DEFAULT_LANGUAGE
 
 
 class AnalyzeRequest(BaseModel):
@@ -90,6 +111,8 @@ async def get_config() -> dict[str, Any]:
     return {
         "models": SUPPORTED_MODELS,
         "default_model": DEFAULT_MODEL,
+        "languages": SUPPORTED_LANGUAGES,
+        "default_language": DEFAULT_LANGUAGE,
         "groq_configured": bool(os.getenv("GROQ_API_KEY")),
     }
 
@@ -122,8 +145,9 @@ async def summarize_document(payload: SummarizeRequest) -> dict[str, str]:
     if not payload.text.strip():
         raise HTTPException(status_code=400, detail="No document text provided.")
     model = _validate_model(payload.model)
-    summary = summarize_text(payload.text, model=model)
-    return {"summary": summary}
+    language = _validate_language(payload.language)
+    summary = summarize_text(payload.text, model=model, language=language)
+    return {"summary": summary, "language": language}
 
 
 @app.post("/api/analyze")

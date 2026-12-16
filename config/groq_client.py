@@ -17,6 +17,9 @@ SUPPORTED_MODELS = [
 DEFAULT_MODEL = SUPPORTED_MODELS[0]
 VISION_OCR_MODEL = "meta-llama/llama-4-scout-17b-16e-instruct"
 
+SUPPORTED_LANGUAGES = ["English", "Hindi", "Marathi"]
+DEFAULT_LANGUAGE = SUPPORTED_LANGUAGES[0]
+
 
 @lru_cache(maxsize=1)
 def get_groq_client() -> Groq:

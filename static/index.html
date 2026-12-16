@@ -4,66 +4,99 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Legal AI Assistant</title>
-  <link rel="stylesheet" href="/static/styles.css" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap"
+    rel="stylesheet"
+  />
+  <link rel="stylesheet" href="/static/styles.css?v=4" />
 </head>
 <body>
   <div class="app-shell">
     <aside class="sidebar" id="sidebar">
-      <div class="sidebar-section">
+      <div class="brand-lockup">
+        <span class="brand-mark" aria-hidden="true"></span>
+        <span class="brand-name">Legal AI Assistant</span>
+      </div>
+
+      <div class="sidebar-group">
         <h3 class="sidebar-heading">Workspace</h3>
-        <div class="radio-group" role="radiogroup" aria-label="Workspace mode">
-          <label class="radio-option">
+        <div class="nav-list" role="radiogroup" aria-label="Workspace mode">
+          <label class="nav-item active" data-mode="analysis">
             <input type="radio" name="mode" value="analysis" checked />
-            <span>Document Analysis</span>
+            <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z" />
+              <polyline points="14 2 14 8 20 8" />
+              <line x1="16" y1="13" x2="8" y2="13" />
+              <line x1="16" y1="17" x2="8" y2="17" />
+            </svg>
+            <span>Document analysis</span>
           </label>
-          <label class="radio-option">
+          <label class="nav-item" data-mode="compare">
             <input type="radio" name="mode" value="compare" />
-            <span>Compare Contracts</span>
+            <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="18" cy="18" r="3" />
+              <circle cx="6" cy="6" r="3" />
+              <path d="M13 6h3a2 2 0 0 1 2 2v7" />
+              <path d="M11 18H8a2 2 0 0 1-2-2V9" />
+            </svg>
+            <span>Compare contracts</span>
           </label>
         </div>
       </div>
 
-      <div class="sidebar-section">
-        <h3 class="sidebar-heading">Model &amp; Retrieval</h3>
-        <label class="field-label" for="model-select">Groq Model</label>
+      <div class="sidebar-group">
+        <h3 class="sidebar-heading">Model &amp; retrieval</h3>
+        <label class="field-label" for="model-select">Language model</label>
         <select id="model-select" class="select-input"></select>
 
         <div class="slider-header">
-          <label class="field-label" for="topk-slider">Retrieved Passages (Top-K)</label>
+          <label class="field-label" for="topk-slider">Retrieved passages</label>
           <span class="slider-value" id="topk-value">5</span>
         </div>
         <input id="topk-slider" class="range-input" type="range" min="2" max="8" value="5" />
       </div>
 
-      <div class="sidebar-section">
+      <div class="sidebar-group">
         <h3 class="sidebar-heading">Reader</h3>
         <label class="checkbox-option">
           <input type="checkbox" id="show-full-text" checked />
-          <span>Show Full Extracted Text</span>
+          <span class="checkbox-box" aria-hidden="true"></span>
+          <span>Show full extracted text</span>
         </label>
       </div>
 
-      <div class="sidebar-divider"></div>
-
-      <button type="button" id="clear-btn" class="btn btn-secondary btn-full">
-        Clear Results &amp; Chat
-      </button>
+      <div class="sidebar-footer">
+        <button type="button" id="clear-btn" class="btn btn-secondary btn-full">
+          <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />
+            <path d="M3 3v5h5" />
+          </svg>
+          <span>Reset session</span>
+        </button>
+      </div>
     </aside>
 
     <main class="main-content">
-      <header class="legal-header">
-        <div>
-          <div class="header-title-row">
-            <button type="button" id="sidebar-toggle" class="btn btn-secondary mobile-only" aria-label="Toggle settings">
-              Menu
-            </button>
-            <h1 class="legal-title">Legal AI Assistant</h1>
+      <header class="page-header">
+        <div class="header-left">
+          <button type="button" id="sidebar-toggle" class="btn btn-secondary mobile-only" aria-label="Toggle workspace menu">
+            <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <line x1="3" y1="6" x2="21" y2="6" />
+              <line x1="3" y1="12" x2="21" y2="12" />
+              <line x1="3" y1="18" x2="21" y2="18" />
+            </svg>
+            <span>Menu</span>
+          </button>
+          <div>
+            <h1 class="page-title">Legal document review</h1>
+            <p class="page-subtitle">
+              Contract summarization, clause risk extraction, and citation-backed Q&amp;A
+            </p>
           </div>
-          <p class="legal-subtitle">
-            Contract summarization, clause risk extraction, and citation-backed Q&amp;A
-          </p>
         </div>
-        <span id="status-pill" class="legal-status-pill hidden"></span>
+        <span id="status-pill" class="header-meta hidden"></span>
       </header>
 
       <div id="alert-banner" class="alert-banner hidden"></div>
@@ -79,61 +112,115 @@
             hidden
           />
           <div class="dropzone-inner">
-            <div>
-              <div class="dropzone-title">Upload documents (PDF, DOCX, PNG, JPG, TXT)</div>
-              <div class="dropzone-hint">
-                Drag and drop files here or click to browse (max 4 MB per request on Vercel)
+            <div class="dropzone-copy">
+              <span class="dropzone-icon" aria-hidden="true">
+                <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                  <polyline points="17 8 12 3 7 8" />
+                  <line x1="12" y1="3" x2="12" y2="15" />
+                </svg>
+              </span>
+              <div>
+                <div class="dropzone-title">Upload legal files</div>
+                <div class="dropzone-hint">
+                  PDF, DOCX, TXT, or scanned images up to 4 MB per upload
+                </div>
               </div>
             </div>
-            <button type="button" id="browse-btn" class="btn btn-secondary">Browse files</button>
+            <button type="button" id="browse-btn" class="btn btn-secondary">Select files</button>
           </div>
           <div id="uploaded-file-list" class="file-chips hidden"></div>
         </div>
 
-        <div id="analysis-empty" class="card empty-card">
-          <h4>Ready for Document Review</h4>
-          <p class="muted-text">
-            Upload one or more legal files above (PDF, DOCX, or TXT) to extract text, build a
-            search index, and review clauses.
-          </p>
+        <!-- Empty State Overview -->
+        <div id="analysis-empty" class="empty-grid">
+          <div class="card empty-info-card">
+            <h2 class="card-heading">Review workflow</h2>
+            <p class="muted-text">
+              Upload one or more agreements above to extract page-indexed text, inspect clauses, and export a formatted PDF report.
+            </p>
+            <ul class="workflow-list">
+              <li>
+                <span class="step-num">01</span>
+                <span>Extract text from PDF, Word documents, or scanned images</span>
+              </li>
+              <li>
+                <span class="step-num">02</span>
+                <span>Generate structured summaries in English, Hindi, or Marathi</span>
+              </li>
+              <li>
+                <span class="step-num">03</span>
+                <span>Audit parties, risks, and obligations, then ask page-cited questions</span>
+              </li>
+            </ul>
+          </div>
+
+          <div class="card sample-folio-card" aria-hidden="true">
+            <div class="sample-folio-header">
+              <span class="sample-title">Sample output format</span>
+              <span class="cite-tag">Page 4</span>
+            </div>
+            <div class="sample-summary-block">
+              <div class="sample-label">Summary · Marathi / Hindi / English</div>
+              <p class="sample-line">
+                Master Services Agreement between Northstar Labs Pvt. Ltd. and Horizon Retail Ltd., effective 10 Jan 2026 for a 12-month term.
+              </p>
+              <div class="sample-meta-row">
+                <span class="sample-chip">Notice period: 30 days</span>
+                <span class="sample-chip">Liability cap: 12 months fees</span>
+              </div>
+            </div>
+          </div>
         </div>
 
+        <!-- Active Two-Pane Workbench -->
         <div id="workbench" class="workbench hidden">
-          <!-- Left Pane -->
           <div class="pane-col">
             <div class="pane-heading">
-              <span>Extracted Document</span>
+              <span>Extracted document</span>
               <span id="doc-char-meta" class="pane-meta">0 chars</span>
             </div>
-            <div class="pane-box">
+            <div class="pane-box folio-box">
               <div id="doc-reader-body" class="doc-reader-body"></div>
             </div>
           </div>
 
-          <!-- Right Pane -->
           <div class="pane-col">
             <div class="pane-heading">
-              <span>Analysis Workbench</span>
+              <span>Analysis workbench</span>
               <span id="active-model-meta" class="pane-meta"></span>
             </div>
             <div class="pane-box workbench-pane">
               <nav class="tab-bar" role="tablist">
                 <button type="button" class="tab-btn active" data-tab="summary">Summary</button>
-                <button type="button" class="tab-btn" data-tab="legal">Risk &amp; Clauses</button>
+                <button type="button" class="tab-btn" data-tab="legal">Risk &amp; clauses</button>
                 <button type="button" class="tab-btn" data-tab="qa">Q&amp;A</button>
                 <button type="button" class="tab-btn" data-tab="export">Export</button>
               </nav>
 
               <!-- Summary Tab -->
               <div id="tab-summary" class="tab-panel active">
-                <div class="action-row">
-                  <button type="button" id="btn-summarize" class="btn btn-primary">
-                    Generate Summary
-                  </button>
+                <div class="action-row summary-controls">
+                  <div class="lang-control">
+                    <label class="field-label inline-label" for="summary-language">Language</label>
+                    <select id="summary-language" class="select-input select-compact">
+                      <option value="English">English</option>
+                      <option value="Hindi">Hindi (हिन्दी)</option>
+                      <option value="Marathi">Marathi (मराठी)</option>
+                    </select>
+                  </div>
+                  <div class="summary-btn-group">
+                    <button type="button" id="btn-summarize" class="btn btn-primary">
+                      Generate summary
+                    </button>
+                    <button type="button" id="btn-download-summary-pdf" class="btn btn-secondary hidden">
+                      Download PDF
+                    </button>
+                  </div>
                 </div>
                 <div id="summary-output" class="markdown-body">
                   <p class="muted-text">
-                    Generate a structured overview of parties, key clauses, and dates.
+                    Generate a structured overview of parties, key clauses, and dates
                   </p>
                 </div>
               </div>
@@ -142,10 +229,10 @@
               <div id="tab-legal" class="tab-panel">
                 <div class="grid-3">
                   <button type="button" class="btn btn-secondary analyze-btn" data-aspect="entities">
-                    Parties &amp; Dates
+                    Parties &amp; dates
                   </button>
                   <button type="button" class="btn btn-secondary analyze-btn" data-aspect="risks">
-                    Risks &amp; Flags
+                    Risks &amp; flags
                   </button>
                   <button type="button" class="btn btn-secondary analyze-btn" data-aspect="obligations">
                     Obligations
@@ -153,7 +240,7 @@
                 </div>
                 <div id="legal-output" class="analyses-container">
                   <p class="muted-text">
-                    Select an analysis above to inspect entities, risks, or obligations.
+                    Select an analysis above to inspect entities, risks, or obligations
                   </p>
                 </div>
               </div>
@@ -162,7 +249,7 @@
               <div id="tab-qa" class="tab-panel qa-panel">
                 <div id="chat-box" class="chat-box">
                   <p class="muted-text">
-                    Ask a question below. Answers retrieve the most relevant passages and cite page numbers.
+                    Ask a question below to retrieve relevant passages with page citations
                   </p>
                 </div>
                 <form id="qa-form" class="qa-form">
@@ -170,7 +257,7 @@
                     type="text"
                     id="qa-input"
                     class="text-input"
-                    placeholder="Ask about termination, liability, payment terms..."
+                    placeholder="Ask about termination, liability, or payment terms"
                     autocomplete="off"
                   />
                   <button type="submit" id="qa-submit" class="btn btn-primary">Ask</button>
@@ -180,19 +267,19 @@
               <!-- Export Tab -->
               <div id="tab-export" class="tab-panel">
                 <div id="export-empty" class="muted-text">
-                  Generate a summary, run a clause analysis, or ask a question first to enable report export.
+                  Generate a summary, run a clause check, or ask a question to enable report export
                 </div>
                 <div id="export-ready" class="hidden">
                   <div class="grid-2">
-                    <button type="button" id="btn-export-md" class="btn btn-secondary">
-                      Download Markdown (.md)
+                    <button type="button" id="btn-export-pdf" class="btn btn-primary">
+                      Download report (.pdf)
                     </button>
-                    <button type="button" id="btn-export-pdf" class="btn btn-secondary">
-                      Download PDF (.pdf)
+                    <button type="button" id="btn-export-md" class="btn btn-secondary">
+                      Download markdown (.md)
                     </button>
                   </div>
                   <details class="expander" open>
-                    <summary>Report Preview</summary>
+                    <summary>Report preview</summary>
                     <div id="export-preview" class="expander-body markdown-body"></div>
                   </details>
                 </div>
@@ -205,43 +292,65 @@
       <!-- Compare Contracts Mode -->
       <section id="mode-compare" class="hidden">
         <div class="grid-2 compare-uploaders">
-          <div class="card uploader-card">
-            <label class="field-label" for="compare-file-a">Document A (Original / Baseline)</label>
-            <input type="file" id="compare-file-a" class="native-file-input" accept=".pdf,.docx,.txt,.png,.jpg,.jpeg" />
-          </div>
-          <div class="card uploader-card">
-            <label class="field-label" for="compare-file-b">Document B (Revised / Counterparty)</label>
-            <input type="file" id="compare-file-b" class="native-file-input" accept=".pdf,.docx,.txt,.png,.jpg,.jpeg" />
-          </div>
+          <label class="dropzone compare-dropzone" for="compare-file-a">
+            <input type="file" id="compare-file-a" accept=".pdf,.docx,.txt,.png,.jpg,.jpeg,.webp" hidden />
+            <div class="dropzone-copy">
+              <span class="dropzone-icon" aria-hidden="true">
+                <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z" />
+                  <polyline points="14 2 14 8 20 8" />
+                </svg>
+              </span>
+              <div>
+                <div class="dropzone-title">Document A · Original</div>
+                <div id="compare-name-a" class="dropzone-hint">Select baseline contract</div>
+              </div>
+            </div>
+          </label>
+
+          <label class="dropzone compare-dropzone" for="compare-file-b">
+            <input type="file" id="compare-file-b" accept=".pdf,.docx,.txt,.png,.jpg,.jpeg,.webp" hidden />
+            <div class="dropzone-copy">
+              <span class="dropzone-icon" aria-hidden="true">
+                <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z" />
+                  <polyline points="14 2 14 8 20 8" />
+                </svg>
+              </span>
+              <div>
+                <div class="dropzone-title">Document B · Revised</div>
+                <div id="compare-name-b" class="dropzone-hint">Select counterparty draft</div>
+              </div>
+            </div>
+          </label>
         </div>
 
-        <div id="compare-empty" class="card empty-card">
+        <div id="compare-empty" class="card empty-info-card">
           <p class="muted-text">
-            Upload both Document A and Document B above to compare additions, removals, and risk shifts.
+            Select both Document A and Document B above to compare additions, removals, and liability shifts
           </p>
         </div>
 
-        <div id="compare-actions" class="hidden">
-          <button type="button" id="btn-compare" class="btn btn-primary">Compare Documents</button>
+        <div id="compare-actions" class="action-row hidden">
+          <button type="button" id="btn-compare" class="btn btn-primary">Compare documents</button>
         </div>
 
         <div id="compare-result-wrap" class="hidden">
           <div class="card compare-result-box markdown-body" id="compare-result"></div>
           <div class="action-row">
             <button type="button" id="btn-download-compare" class="btn btn-secondary">
-              Download Comparison (.md)
+              Download comparison (.md)
             </button>
           </div>
         </div>
       </section>
 
       <footer class="legal-footer">
-        Disclaimer: AI-generated summaries, risk flags, and answers are for informational review only
-        and do not constitute formal legal advice.
+        Summaries, risk flags, and Q&amp;A outputs are for informational review only and do not constitute formal legal advice.
       </footer>
     </main>
   </div>
 
-  <script src="/static/app.js"></script>
+  <script src="/static/app.js?v=4"></script>
 </body>
 </html>

@@ -1,6 +1,7 @@
 const state = {
   mode: "analysis",
   model: "",
+  summaryLanguage: "English",
   topK: 5,
   showFullText: true,
   docNames: [],
@@ -139,26 +140,34 @@ function renderDocumentReader() {
 
 function renderSummary() {
   const container = el("summary-output");
+  const pdfBtn = el("btn-download-summary-pdf");
   if (state.summary) {
-    container.innerHTML = renderMarkdown(state.summary);
+    if (pdfBtn) pdfBtn.classList.remove("hidden");
+    container.innerHTML = `
+      <div class="summary-card">
+        <span class="summary-card-badge">Summary · ${escapeHtml(state.summaryLanguage)}</span>
+        ${renderMarkdown(state.summary)}
+      </div>
+    `;
   } else {
+    if (pdfBtn) pdfBtn.classList.add("hidden");
     container.innerHTML =
-      '<p class="muted-text">Generate a structured overview of parties, key clauses, and dates.</p>';
+      '<p class="muted-text">Generate a structured overview of parties, key clauses, and dates</p>';
   }
 }
 
 function renderAnalyses() {
   const container = el("legal-output");
   const labels = {
-    entities: "Key Parties, Dates & Governing Law",
-    risks: "Risks & Red Flags",
-    obligations: "Obligations & Deadlines",
+    entities: "Key parties, dates & governing law",
+    risks: "Risks & red flags",
+    obligations: "Obligations & deadlines",
   };
 
   const entries = Object.entries(labels).filter(([k]) => Boolean(state.analyses[k]));
   if (!entries.length) {
     container.innerHTML =
-      '<p class="muted-text">Select an analysis above to inspect entities, risks, or obligations.</p>';
+      '<p class="muted-text">Select an analysis above to inspect entities, risks, or obligations</p>';
     return;
   }
 
@@ -178,7 +187,7 @@ function renderChat() {
   const box = el("chat-box");
   if (!state.chatHistory.length) {
     box.innerHTML =
-      '<p class="muted-text">Ask a question below. Answers retrieve the most relevant passages and cite page numbers.</p>';
+      '<p class="muted-text">Ask a question below to retrieve relevant passages with page citations</p>';
     return;
   }
 
@@ -195,8 +204,13 @@ function renderChat() {
             .map(
               (src) => `
               <div class="source-item">
-                <strong>${escapeHtml(src.source)} | Page ${escapeHtml(src.page)}</strong>
-                <span class="pane-meta">(score ${escapeHtml(src.score)})</span>
+                <div class="source-header">
+                  <strong>${escapeHtml(src.source)}</strong>
+                  <span>
+                    <span class="cite-tag">Page ${escapeHtml(src.page)}</span>
+                    <span class="pane-meta">score ${escapeHtml(src.score)}</span>
+                  </span>
+                </div>
                 <div class="source-excerpt">${escapeHtml(src.excerpt)}</div>
               </div>
             `
@@ -293,7 +307,7 @@ async function handleFilesUpload(fileList) {
 
   try {
     el("browse-btn").disabled = true;
-    el("browse-btn").textContent = "Extracting...";
+    el("browse-btn").textContent = "Extracting";
     const data = await apiJson("/api/extract", { method: "POST", body: formData });
 
     state.docNames = data.doc_names || [];
@@ -315,7 +329,7 @@ async function handleFilesUpload(fileList) {
     showBanner(err.message, true);
   } finally {
     el("browse-btn").disabled = false;
-    el("browse-btn").textContent = "Browse files";
+    el("browse-btn").textContent = "Select files";
   }
 }
 
@@ -331,6 +345,41 @@ function downloadTextFile(filename, content, mimeType) {
   URL.revokeObjectURL(url);
 }
 
+async function downloadPdfReport(payload, filename, buttonEl) {
+  const origText = buttonEl ? buttonEl.textContent : "";
+  if (buttonEl) {
+    buttonEl.disabled = true;
+    buttonEl.textContent = "Preparing PDF";
+  }
+  try {
+    const res = await fetch("/api/export/pdf", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      throw new Error(err.detail || "PDF export failed.");
+    }
+    const blob = await res.blob();
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+  } catch (err) {
+    showBanner(err.message, true);
+  } finally {
+    if (buttonEl) {
+      buttonEl.disabled = false;
+      buttonEl.textContent = origText;
+    }
+  }
+}
+
 async function init() {
   try {
     const cfg = await apiJson("/api/config");
@@ -340,6 +389,32 @@ async function init() {
       .join("");
     state.model = cfg.default_model || cfg.models[0] || "";
     select.value = state.model;
+
+    const langSelect = el("summary-language");
+    if (langSelect) {
+      const prevSelection = langSelect.value;
+      const langLabels = {
+        English: "English",
+        Hindi: "Hindi (हिन्दी)",
+        Marathi: "Marathi (मराठी)",
+      };
+      if (Array.isArray(cfg.languages) && cfg.languages.length) {
+        langSelect.innerHTML = cfg.languages
+          .map(
+            (lang) =>
+              `<option value="${escapeHtml(lang)}">${escapeHtml(langLabels[lang] || lang)}</option>`
+          )
+          .join("");
+      }
+      const allowed = Array.isArray(cfg.languages) ? cfg.languages : ["English", "Hindi", "Marathi"];
+      state.summaryLanguage = allowed.includes(prevSelection)
+        ? prevSelection
+        : cfg.default_language || "English";
+      langSelect.value = state.summaryLanguage;
+      langSelect.addEventListener("change", (e) => {
+        state.summaryLanguage = e.target.value;
+      });
+    }
 
     if (!cfg.groq_configured) {
       showBanner(
@@ -364,6 +439,9 @@ async function init() {
       state.mode = e.target.value;
       el("mode-analysis").classList.toggle("hidden", state.mode !== "analysis");
       el("mode-compare").classList.toggle("hidden", state.mode !== "compare");
+      document.querySelectorAll(".nav-item").forEach((item) => {
+        item.classList.toggle("active", item.dataset.mode === state.mode);
+      });
       updateHeaderStatus();
     });
   });
@@ -432,16 +510,24 @@ async function init() {
   // Summarize
   el("btn-summarize").addEventListener("click", async () => {
     if (!state.docText) return;
+    const langSelect = el("summary-language");
+    const chosenLanguage = (langSelect && langSelect.value) || state.summaryLanguage || "English";
+    state.summaryLanguage = chosenLanguage;
+
     const btn = el("btn-summarize");
     btn.disabled = true;
-    btn.textContent = "Generating...";
+    btn.textContent = `Generating (${chosenLanguage})`;
     showBanner("");
 
     try {
       const data = await apiJson("/api/summarize", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ text: state.docText, model: state.model }),
+        body: JSON.stringify({
+          text: state.docText,
+          model: state.model,
+          language: chosenLanguage,
+        }),
       });
       state.summary = data.summary;
       renderSummary();
@@ -450,7 +536,7 @@ async function init() {
       showBanner(err.message, true);
     } finally {
       btn.disabled = false;
-      btn.textContent = "Generate Summary";
+      btn.textContent = "Generate summary";
     }
   });
 
@@ -461,7 +547,7 @@ async function init() {
       const aspect = btn.dataset.aspect;
       const origText = btn.textContent;
       btn.disabled = true;
-      btn.textContent = "Analyzing...";
+      btn.textContent = "Analyzing";
       showBanner("");
 
       try {
@@ -491,7 +577,7 @@ async function init() {
 
     const btn = el("qa-submit");
     btn.disabled = true;
-    btn.textContent = "Asking...";
+    btn.textContent = "Asking";
     showBanner("");
 
     try {
@@ -545,40 +631,45 @@ async function init() {
   });
 
   el("btn-export-pdf").addEventListener("click", async () => {
-    try {
-      const res = await fetch("/api/export/pdf", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          doc_names: state.docNames,
-          summary: state.summary,
-          analyses: state.analyses,
-          chat_history: state.chatHistory,
-        }),
-      });
-      if (!res.ok) {
-        const err = await res.json().catch(() => ({}));
-        throw new Error(err.detail || "PDF export failed.");
-      }
-      const blob = await res.blob();
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = "legal_report.pdf";
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      URL.revokeObjectURL(url);
-    } catch (err) {
-      showBanner(err.message, true);
-    }
+    await downloadPdfReport(
+      {
+        doc_names: state.docNames,
+        summary: state.summary,
+        analyses: state.analyses,
+        chat_history: state.chatHistory,
+      },
+      "legal_report.pdf",
+      el("btn-export-pdf")
+    );
+  });
+
+  el("btn-download-summary-pdf").addEventListener("click", async () => {
+    if (!state.summary) return;
+    await downloadPdfReport(
+      {
+        doc_names: state.docNames,
+        summary: state.summary,
+        analyses: {},
+        chat_history: [],
+      },
+      "legal_summary.pdf",
+      el("btn-download-summary-pdf")
+    );
   });
 
   // Compare Contracts
   const fileAInput = el("compare-file-a");
   const fileBInput = el("compare-file-b");
   const updateCompareReady = () => {
-    const ready = Boolean(fileAInput.files.length && fileBInput.files.length);
+    const fileA = fileAInput.files[0];
+    const fileB = fileBInput.files[0];
+    if (el("compare-name-a")) {
+      el("compare-name-a").textContent = fileA ? fileA.name : "Select baseline contract";
+    }
+    if (el("compare-name-b")) {
+      el("compare-name-b").textContent = fileB ? fileB.name : "Select counterparty draft";
+    }
+    const ready = Boolean(fileA && fileB);
     el("compare-empty").classList.toggle("hidden", ready);
     el("compare-actions").classList.toggle("hidden", !ready);
   };
@@ -589,7 +680,7 @@ async function init() {
     if (!fileAInput.files.length || !fileBInput.files.length) return;
     const btn = el("btn-compare");
     btn.disabled = true;
-    btn.textContent = "Comparing...";
+    btn.textContent = "Comparing";
     showBanner("");
 
     const formData = new FormData();
@@ -606,7 +697,7 @@ async function init() {
       showBanner(err.message, true);
     } finally {
       btn.disabled = false;
-      btn.textContent = "Compare Documents";
+      btn.textContent = "Compare documents";
     }
   });
 
