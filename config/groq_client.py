@@ -15,6 +15,7 @@ SUPPORTED_MODELS = [
     "allam-2-7b",
 ]
 DEFAULT_MODEL = SUPPORTED_MODELS[0]
+VISION_OCR_MODEL = "meta-llama/llama-4-scout-17b-16e-instruct"
 
 
 @lru_cache(maxsize=1)

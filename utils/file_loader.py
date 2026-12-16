@@ -1,9 +1,12 @@
+import base64
 import io
 import os
 from typing import Any
 
 import docx
 import PyPDF2
+
+from config.groq_client import VISION_OCR_MODEL, get_groq_client
 
 try:
     import pytesseract
@@ -18,20 +21,75 @@ except Exception:
     Image = None
     _OCR_AVAILABLE = False
 
+_IMAGE_MIME_TYPES = {
+    "png": "image/png",
+    "jpg": "image/jpeg",
+    "jpeg": "image/jpeg",
+    "webp": "image/webp",
+}
 
-def _ocr_pdf_page(file_bytes: bytes, page_index: int) -> str:
-    """Attempt OCR on a scanned PDF page when pdfplumber + pytesseract are available."""
-    if not _OCR_AVAILABLE:
-        return ""
-    try:
-        import pdfplumber
 
-        with pdfplumber.open(io.BytesIO(file_bytes)) as pdf:
-            if page_index < len(pdf.pages):
-                page_image = pdf.pages[page_index].to_image(resolution=200).original
-                return pytesseract.image_to_string(page_image).strip()
-    except Exception:
-        return ""
+def _ocr_image_bytes_with_groq(file_bytes: bytes, mime_type: str) -> str:
+    """Extract readable text from an image using Groq's multimodal vision model."""
+    encoded = base64.b64encode(file_bytes).decode("ascii")
+    response = get_groq_client().chat.completions.create(
+        model=VISION_OCR_MODEL,
+        messages=[
+            {
+                "role": "user",
+                "content": [
+                    {
+                        "type": "text",
+                        "text": (
+                            "Perform strict OCR on this document image. Transcribe all visible "
+                            "text verbatim, preserving headings, labels, numbers, and line breaks. "
+                            "Do not add commentary or fabricate missing text."
+                        ),
+                    },
+                    {
+                        "type": "image_url",
+                        "image_url": {"url": f"data:{mime_type};base64,{encoded}"},
+                    },
+                ],
+            }
+        ],
+        temperature=0.1,
+        max_tokens=2048,
+    )
+    return (response.choices[0].message.content or "").strip()
+
+
+def _ocr_pdf_page(file_bytes: bytes, page: Any, page_index: int) -> str:
+    """Attempt OCR on a scanned PDF page using local Tesseract or Groq Vision on embedded images."""
+    if _OCR_AVAILABLE:
+        try:
+            import pdfplumber
+
+            with pdfplumber.open(io.BytesIO(file_bytes)) as pdf:
+                if page_index < len(pdf.pages):
+                    page_image = pdf.pages[page_index].to_image(resolution=200).original
+                    text = pytesseract.image_to_string(page_image).strip()
+                    if text:
+                        return text
+        except Exception:
+            pass
+
+    if os.getenv("GROQ_API_KEY"):
+        try:
+            parts: list[str] = []
+            for img in getattr(page, "images", [])[:3]:
+                img_name = getattr(img, "name", "") or ""
+                ext = img_name.rsplit(".", 1)[-1].lower() if "." in img_name else ""
+                mime = _IMAGE_MIME_TYPES.get(ext)
+                if mime and getattr(img, "data", None):
+                    extracted = _ocr_image_bytes_with_groq(img.data, mime)
+                    if extracted:
+                        parts.append(extracted)
+            if parts:
+                return "\n".join(parts)
+        except Exception:
+            return ""
+
     return ""
 
 
@@ -43,7 +101,7 @@ def _extract_pdf_sections(file_bytes: bytes, filename: str) -> list[dict[str, An
     for idx, page in enumerate(reader.pages):
         page_text = (page.extract_text() or "").strip()
         if not page_text:
-            page_text = _ocr_pdf_page(file_bytes, idx)
+            page_text = _ocr_pdf_page(file_bytes, page, idx)
         if page_text:
             sections.append({"source": filename, "page": idx + 1, "text": page_text})
 
@@ -71,15 +129,22 @@ def _extract_docx_sections(file_bytes: bytes, filename: str) -> list[dict[str, A
 
 
 def _extract_image_sections(file_bytes: bytes, filename: str) -> list[dict[str, Any]]:
-    """Run OCR on an image file when pytesseract + Pillow are available."""
-    if not _OCR_AVAILABLE or Image is None or pytesseract is None:
-        raise ValueError(
-            "Image OCR requires Tesseract + Pillow, which is unavailable in serverless deployment. "
-            "Please upload a text-based PDF, DOCX, or TXT file."
-        )
-    image = Image.open(io.BytesIO(file_bytes))
-    text = pytesseract.image_to_string(image).strip()
-    return [{"source": filename, "page": 1, "text": text}] if text else []
+    """Run OCR on an image using Groq Vision (serverless-compatible) or local Tesseract."""
+    ext = filename.rsplit(".", 1)[-1].lower() if "." in filename else "jpeg"
+    mime_type = _IMAGE_MIME_TYPES.get(ext, "image/jpeg")
+
+    if os.getenv("GROQ_API_KEY"):
+        text = _ocr_image_bytes_with_groq(file_bytes, mime_type)
+        return [{"source": filename, "page": 1, "text": text}] if text else []
+
+    if _OCR_AVAILABLE and Image is not None and pytesseract is not None:
+        image = Image.open(io.BytesIO(file_bytes))
+        text = pytesseract.image_to_string(image).strip()
+        return [{"source": filename, "page": 1, "text": text}] if text else []
+
+    raise ValueError(
+        "Image OCR requires GROQ_API_KEY to be configured in environment variables."
+    )
 
 
 def _extract_txt_sections(file_bytes: bytes, filename: str) -> list[dict[str, Any]]:
@@ -100,6 +165,7 @@ def extract_sections_from_bytes(file_bytes: bytes, filename: str) -> list[dict[s
         "png": _extract_image_sections,
         "jpg": _extract_image_sections,
         "jpeg": _extract_image_sections,
+        "webp": _extract_image_sections,
         "txt": _extract_txt_sections,
     }
     extractor = extractors.get(file_type)
@@ -133,6 +199,17 @@ def format_sections(sections: list[dict[str, Any]], include_source: bool = False
         )
         blocks.append(f"{label}\n{sec['text']}")
     return "\n\n".join(blocks)
+
+
+def load_file(uploaded_file: Any) -> str:
+    """Extract readable text from a single uploaded file."""
+    try:
+        sections = load_document_sections(uploaded_file)
+        if not sections:
+            return "⚠️ No text could be extracted from the file."
+        return format_sections(sections, include_source=False)
+    except Exception as e:
+        return f"❌ Error processing file: {e}"
 
 
 def load_multiple_byte_files(
