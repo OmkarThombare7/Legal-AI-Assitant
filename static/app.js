@@ -134,7 +134,8 @@ function renderDocumentReader() {
     el("doc-reader-body").textContent = text;
   } else {
     el("doc-reader-body").textContent =
-      text.slice(0, 2500) + "\n\n... (enable 'Show Full Extracted Text' in sidebar)";
+      text.slice(0, 2500) +
+      "\n\n... (showing first 2,500 chars — check 'Show full extracted text' in the sidebar to view all)";
   }
 }
 
@@ -380,7 +381,32 @@ async function downloadPdfReport(payload, filename, buttonEl) {
   }
 }
 
+function applyTheme(theme) {
+  const mode = theme === "light" ? "light" : "dark";
+  document.documentElement.setAttribute("data-theme", mode);
+  try {
+    localStorage.setItem("legal_ai_theme", mode);
+  } catch (e) {}
+  document.querySelectorAll(".theme-btn").forEach((btn) => {
+    const isActive = btn.dataset.themeValue === mode;
+    btn.classList.toggle("active", isActive);
+    btn.setAttribute("aria-pressed", String(isActive));
+  });
+}
+
 async function init() {
+  const savedTheme = (() => {
+    try {
+      return localStorage.getItem("legal_ai_theme");
+    } catch (e) {
+      return null;
+    }
+  })();
+  applyTheme(savedTheme === "light" ? "light" : "dark");
+
+  document.querySelectorAll(".theme-btn").forEach((btn) => {
+    btn.addEventListener("click", () => applyTheme(btn.dataset.themeValue));
+  });
   try {
     const cfg = await apiJson("/api/config");
     const select = el("model-select");
@@ -457,10 +483,14 @@ async function init() {
     el("topk-value").textContent = String(state.topK);
   });
 
-  el("show-full-text").addEventListener("change", (e) => {
-    state.showFullText = e.target.checked;
-    if (state.docText) renderDocumentReader();
-  });
+  const fullTextCheckbox = el("show-full-text");
+  if (fullTextCheckbox) {
+    state.showFullText = fullTextCheckbox.checked;
+    fullTextCheckbox.addEventListener("change", (e) => {
+      state.showFullText = e.target.checked;
+      if (state.docText) renderDocumentReader();
+    });
+  }
 
   el("clear-btn").addEventListener("click", () => {
     state.summary = "";
