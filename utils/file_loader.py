@@ -4,17 +4,25 @@ from typing import Any
 
 import docx
 import PyPDF2
-import pytesseract
-from PIL import Image
 
-# Configure Tesseract path on Windows when available
-_DEFAULT_TESSERACT_PATH = r"C:\Program Files\Tesseract-OCR\tesseract.exe"
-if os.path.exists(_DEFAULT_TESSERACT_PATH):
-    pytesseract.pytesseract.tesseract_cmd = _DEFAULT_TESSERACT_PATH
+try:
+    import pytesseract
+    from PIL import Image
+
+    _DEFAULT_TESSERACT_PATH = r"C:\Program Files\Tesseract-OCR\tesseract.exe"
+    if os.path.exists(_DEFAULT_TESSERACT_PATH):
+        pytesseract.pytesseract.tesseract_cmd = _DEFAULT_TESSERACT_PATH
+    _OCR_AVAILABLE = True
+except Exception:
+    pytesseract = None
+    Image = None
+    _OCR_AVAILABLE = False
 
 
 def _ocr_pdf_page(file_bytes: bytes, page_index: int) -> str:
-    """Attempt OCR on a scanned PDF page using pdfplumber + pytesseract."""
+    """Attempt OCR on a scanned PDF page when pdfplumber + pytesseract are available."""
+    if not _OCR_AVAILABLE:
+        return ""
     try:
         import pdfplumber
 
@@ -28,7 +36,7 @@ def _ocr_pdf_page(file_bytes: bytes, page_index: int) -> str:
 
 
 def _extract_pdf_sections(file_bytes: bytes, filename: str) -> list[dict[str, Any]]:
-    """Extract text per page from a PDF, falling back to OCR for scanned pages."""
+    """Extract text per page from a PDF, falling back to OCR when available."""
     reader = PyPDF2.PdfReader(io.BytesIO(file_bytes))
     sections: list[dict[str, Any]] = []
 
@@ -63,7 +71,12 @@ def _extract_docx_sections(file_bytes: bytes, filename: str) -> list[dict[str, A
 
 
 def _extract_image_sections(file_bytes: bytes, filename: str) -> list[dict[str, Any]]:
-    """Run OCR on an image file."""
+    """Run OCR on an image file when pytesseract + Pillow are available."""
+    if not _OCR_AVAILABLE or Image is None or pytesseract is None:
+        raise ValueError(
+            "Image OCR requires Tesseract + Pillow, which is unavailable in serverless deployment. "
+            "Please upload a text-based PDF, DOCX, or TXT file."
+        )
     image = Image.open(io.BytesIO(file_bytes))
     text = pytesseract.image_to_string(image).strip()
     return [{"source": filename, "page": 1, "text": text}] if text else []
@@ -78,17 +91,9 @@ def _extract_txt_sections(file_bytes: bytes, filename: str) -> list[dict[str, An
     return [{"source": filename, "page": 1, "text": text}] if text else []
 
 
-def load_document_sections(uploaded_file: Any) -> list[dict[str, Any]]:
-    """Return a list of {source, page, text} sections extracted from an uploaded file."""
-    filename = getattr(uploaded_file, "name", "document")
+def extract_sections_from_bytes(file_bytes: bytes, filename: str) -> list[dict[str, Any]]:
+    """Return a list of {source, page, text} sections extracted from raw file bytes."""
     file_type = filename.rsplit(".", 1)[-1].lower() if "." in filename else ""
-
-    if hasattr(uploaded_file, "seek"):
-        uploaded_file.seek(0)
-    file_bytes = uploaded_file.read()
-    if hasattr(uploaded_file, "seek"):
-        uploaded_file.seek(0)
-
     extractors = {
         "pdf": _extract_pdf_sections,
         "docx": _extract_docx_sections,
@@ -104,6 +109,19 @@ def load_document_sections(uploaded_file: Any) -> list[dict[str, Any]]:
     return extractor(file_bytes, filename)
 
 
+def load_document_sections(uploaded_file: Any) -> list[dict[str, Any]]:
+    """Return a list of {source, page, text} sections extracted from an uploaded file object."""
+    filename = getattr(uploaded_file, "name", None) or getattr(uploaded_file, "filename", "document")
+
+    if hasattr(uploaded_file, "seek"):
+        uploaded_file.seek(0)
+    file_bytes = uploaded_file.read()
+    if hasattr(uploaded_file, "seek"):
+        uploaded_file.seek(0)
+
+    return extract_sections_from_bytes(file_bytes, filename)
+
+
 def format_sections(sections: list[dict[str, Any]], include_source: bool = False) -> str:
     """Format extracted sections into readable page-tagged text."""
     blocks = []
@@ -117,36 +135,36 @@ def format_sections(sections: list[dict[str, Any]], include_source: bool = False
     return "\n\n".join(blocks)
 
 
-def load_file(uploaded_file: Any) -> str:
-    """Extract readable text from a single uploaded file."""
-    try:
-        sections = load_document_sections(uploaded_file)
-        if not sections:
-            return "⚠️ No text could be extracted from the file."
-        return format_sections(sections, include_source=False)
-    except Exception as e:
-        return f"❌ Error processing file: {e}"
-
-
-def load_multiple_files(uploaded_files: list[Any]) -> tuple[str, list[dict[str, Any]], list[str]]:
-    """Extract and combine sections across multiple uploaded files.
-
-    Returns:
-        (formatted_text, all_sections, warnings)
-    """
+def load_multiple_byte_files(
+    files: list[tuple[str, bytes]],
+) -> tuple[str, list[dict[str, Any]], list[str]]:
+    """Extract and combine sections across multiple (filename, bytes) tuples."""
     all_sections: list[dict[str, Any]] = []
     warnings: list[str] = []
 
-    for uploaded_file in uploaded_files:
-        name = getattr(uploaded_file, "name", "document")
+    for filename, file_bytes in files:
         try:
-            sections = load_document_sections(uploaded_file)
+            sections = extract_sections_from_bytes(file_bytes, filename)
             if not sections:
-                warnings.append(f"No text found in {name}.")
+                warnings.append(f"No readable text found in {filename}.")
             else:
                 all_sections.extend(sections)
-        except Exception as e:
-            warnings.append(f"Failed to read {name}: {e}")
+        except Exception as exc:
+            warnings.append(f"Failed to read {filename}: {exc}")
 
-    formatted = format_sections(all_sections, include_source=len(uploaded_files) > 1)
+    formatted = format_sections(all_sections, include_source=len(files) > 1)
     return formatted, all_sections, warnings
+
+
+def load_multiple_files(uploaded_files: list[Any]) -> tuple[str, list[dict[str, Any]], list[str]]:
+    """Extract and combine sections across multiple uploaded file objects."""
+    pairs: list[tuple[str, bytes]] = []
+    for uploaded_file in uploaded_files:
+        name = getattr(uploaded_file, "name", None) or getattr(uploaded_file, "filename", "document")
+        if hasattr(uploaded_file, "seek"):
+            uploaded_file.seek(0)
+        data = uploaded_file.read()
+        if hasattr(uploaded_file, "seek"):
+            uploaded_file.seek(0)
+        pairs.append((name, data))
+    return load_multiple_byte_files(pairs)

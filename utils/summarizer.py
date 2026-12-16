@@ -1,11 +1,11 @@
-from langchain_text_splitters import RecursiveCharacterTextSplitter
-from config.groq_client import DEFAULT_MODEL, client
+from config.groq_client import DEFAULT_MODEL, get_groq_client
+from utils.rag_engine import split_text_recursively
 
 MAX_SINGLE_PASS_CHARS = 12000
 
 
 def _call_summary_llm(prompt: str, model: str, max_tokens: int = 1200) -> str:
-    response = client.chat.completions.create(
+    response = get_groq_client().chat.completions.create(
         model=model,
         messages=[
             {
@@ -41,8 +41,7 @@ Document:
             return _call_summary_llm(prompt, model=model, max_tokens=1200)
 
         # Map-reduce summarization for long documents
-        splitter = RecursiveCharacterTextSplitter(chunk_size=10000, chunk_overlap=500)
-        chunks = splitter.split_text(text)
+        chunks = split_text_recursively(text, chunk_size=10000, chunk_overlap=500)
 
         partial_summaries: list[str] = []
         for idx, chunk in enumerate(chunks, start=1):

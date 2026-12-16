@@ -1,6 +1,6 @@
 from typing import Any
 
-from config.groq_client import DEFAULT_MODEL, client
+from config.groq_client import DEFAULT_MODEL, get_groq_client
 from utils.rag_engine import DocumentRAGIndex
 
 
@@ -74,7 +74,7 @@ def ask_question(
 Question: {question}"""
         messages.append({"role": "user", "content": user_prompt})
 
-        response = client.chat.completions.create(
+        response = get_groq_client().chat.completions.create(
             model=model,
             messages=messages,
             temperature=0.2,

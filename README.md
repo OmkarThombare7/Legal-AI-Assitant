@@ -1,6 +1,6 @@
 # ⚖️ Legal AI Assistant
 
-An AI-powered web application that summarizes legal documents and answers user queries using Groq LLM and Streamlit.
+An AI-powered web application that summarizes legal documents, extracts risks/obligations, compares contracts, and answers user queries using Groq LLM and FastAPI (ready for Vercel deployment).
 
 ## 🚀 Features
 
@@ -13,13 +13,11 @@ An AI-powered web application that summarizes legal documents and answers user q
 ## 🛠️ Tech Stack
 
 - Python
-- Streamlit
-- Groq API (Llama Models)
-- pdfplumber
-- PyPDF2
-- python-docx
-- pytesseract
-- python-dotenv
+- FastAPI + Uvicorn (Vercel Python Serverless entrypoint)
+- Vanilla HTML/CSS/JS dark workbench UI
+- Groq API (Llama / Qwen / GPT-OSS Models)
+- Pure-Python BM25 RAG retrieval
+- PyPDF2, python-docx, fpdf2, python-dotenv
 
 ## 📂 Project Structure
 
@@ -35,14 +33,21 @@ An AI-powered web application that summarizes legal documents and answers user q
 ## ▶️ Installation
 
 ```bash
-git clone https://github.com/your-username/Legal-AI-Assistant.git
+git clone https://github.com/OmkarThombare7/Legal-AI-Assitant.git
 
-cd Legal-AI-Assistant
+cd Legal-AI-Assitant
 
 pip install -r requirements.txt
 
-streamlit run app.py
+uvicorn app:app --reload
 ```
+
+## ☁️ Deploying on Vercel
+
+1. Push the repository to GitHub.
+2. Import the repository into Vercel (uses `app.py` with the top-level FastAPI `app` entrypoint).
+3. Add `GROQ_API_KEY` under **Project Settings → Environment Variables**.
+4. Deploy.
 
 ## 🔑 Configuration
 

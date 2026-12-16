@@ -1,0 +1,247 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Legal AI Assistant</title>
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <aside class="sidebar" id="sidebar">
+      <div class="sidebar-section">
+        <h3 class="sidebar-heading">Workspace</h3>
+        <div class="radio-group" role="radiogroup" aria-label="Workspace mode">
+          <label class="radio-option">
+            <input type="radio" name="mode" value="analysis" checked />
+            <span>Document Analysis</span>
+          </label>
+          <label class="radio-option">
+            <input type="radio" name="mode" value="compare" />
+            <span>Compare Contracts</span>
+          </label>
+        </div>
+      </div>
+
+      <div class="sidebar-section">
+        <h3 class="sidebar-heading">Model &amp; Retrieval</h3>
+        <label class="field-label" for="model-select">Groq Model</label>
+        <select id="model-select" class="select-input"></select>
+
+        <div class="slider-header">
+          <label class="field-label" for="topk-slider">Retrieved Passages (Top-K)</label>
+          <span class="slider-value" id="topk-value">5</span>
+        </div>
+        <input id="topk-slider" class="range-input" type="range" min="2" max="8" value="5" />
+      </div>
+
+      <div class="sidebar-section">
+        <h3 class="sidebar-heading">Reader</h3>
+        <label class="checkbox-option">
+          <input type="checkbox" id="show-full-text" checked />
+          <span>Show Full Extracted Text</span>
+        </label>
+      </div>
+
+      <div class="sidebar-divider"></div>
+
+      <button type="button" id="clear-btn" class="btn btn-secondary btn-full">
+        Clear Results &amp; Chat
+      </button>
+    </aside>
+
+    <main class="main-content">
+      <header class="legal-header">
+        <div>
+          <div class="header-title-row">
+            <button type="button" id="sidebar-toggle" class="btn btn-secondary mobile-only" aria-label="Toggle settings">
+              Menu
+            </button>
+            <h1 class="legal-title">Legal AI Assistant</h1>
+          </div>
+          <p class="legal-subtitle">
+            Contract summarization, clause risk extraction, and citation-backed Q&amp;A
+          </p>
+        </div>
+        <span id="status-pill" class="legal-status-pill hidden"></span>
+      </header>
+
+      <div id="alert-banner" class="alert-banner hidden"></div>
+
+      <!-- Document Analysis Mode -->
+      <section id="mode-analysis">
+        <div id="dropzone" class="dropzone" tabindex="0" role="button" aria-label="Upload documents">
+          <input
+            type="file"
+            id="file-input"
+            multiple
+            accept=".pdf,.docx,.txt,.png,.jpg,.jpeg"
+            hidden
+          />
+          <div class="dropzone-inner">
+            <div>
+              <div class="dropzone-title">Upload documents (PDF, DOCX, TXT)</div>
+              <div class="dropzone-hint">
+                Drag and drop files here or click to browse (max 4 MB per request on Vercel)
+              </div>
+            </div>
+            <button type="button" id="browse-btn" class="btn btn-secondary">Browse files</button>
+          </div>
+          <div id="uploaded-file-list" class="file-chips hidden"></div>
+        </div>
+
+        <div id="analysis-empty" class="card empty-card">
+          <h4>Ready for Document Review</h4>
+          <p class="muted-text">
+            Upload one or more legal files above (PDF, DOCX, or TXT) to extract text, build a
+            search index, and review clauses.
+          </p>
+        </div>
+
+        <div id="workbench" class="workbench hidden">
+          <!-- Left Pane -->
+          <div class="pane-col">
+            <div class="pane-heading">
+              <span>Extracted Document</span>
+              <span id="doc-char-meta" class="pane-meta">0 chars</span>
+            </div>
+            <div class="pane-box">
+              <div id="doc-reader-body" class="doc-reader-body"></div>
+            </div>
+          </div>
+
+          <!-- Right Pane -->
+          <div class="pane-col">
+            <div class="pane-heading">
+              <span>Analysis Workbench</span>
+              <span id="active-model-meta" class="pane-meta"></span>
+            </div>
+            <div class="pane-box workbench-pane">
+              <nav class="tab-bar" role="tablist">
+                <button type="button" class="tab-btn active" data-tab="summary">Summary</button>
+                <button type="button" class="tab-btn" data-tab="legal">Risk &amp; Clauses</button>
+                <button type="button" class="tab-btn" data-tab="qa">Q&amp;A</button>
+                <button type="button" class="tab-btn" data-tab="export">Export</button>
+              </nav>
+
+              <!-- Summary Tab -->
+              <div id="tab-summary" class="tab-panel active">
+                <div class="action-row">
+                  <button type="button" id="btn-summarize" class="btn btn-primary">
+                    Generate Summary
+                  </button>
+                </div>
+                <div id="summary-output" class="markdown-body">
+                  <p class="muted-text">
+                    Generate a structured overview of parties, key clauses, and dates.
+                  </p>
+                </div>
+              </div>
+
+              <!-- Risk & Clauses Tab -->
+              <div id="tab-legal" class="tab-panel">
+                <div class="grid-3">
+                  <button type="button" class="btn btn-secondary analyze-btn" data-aspect="entities">
+                    Parties &amp; Dates
+                  </button>
+                  <button type="button" class="btn btn-secondary analyze-btn" data-aspect="risks">
+                    Risks &amp; Flags
+                  </button>
+                  <button type="button" class="btn btn-secondary analyze-btn" data-aspect="obligations">
+                    Obligations
+                  </button>
+                </div>
+                <div id="legal-output" class="analyses-container">
+                  <p class="muted-text">
+                    Select an analysis above to inspect entities, risks, or obligations.
+                  </p>
+                </div>
+              </div>
+
+              <!-- Q&A Tab -->
+              <div id="tab-qa" class="tab-panel qa-panel">
+                <div id="chat-box" class="chat-box">
+                  <p class="muted-text">
+                    Ask a question below. Answers retrieve the most relevant passages and cite page numbers.
+                  </p>
+                </div>
+                <form id="qa-form" class="qa-form">
+                  <input
+                    type="text"
+                    id="qa-input"
+                    class="text-input"
+                    placeholder="Ask about termination, liability, payment terms..."
+                    autocomplete="off"
+                  />
+                  <button type="submit" id="qa-submit" class="btn btn-primary">Ask</button>
+                </form>
+              </div>
+
+              <!-- Export Tab -->
+              <div id="tab-export" class="tab-panel">
+                <div id="export-empty" class="muted-text">
+                  Generate a summary, run a clause analysis, or ask a question first to enable report export.
+                </div>
+                <div id="export-ready" class="hidden">
+                  <div class="grid-2">
+                    <button type="button" id="btn-export-md" class="btn btn-secondary">
+                      Download Markdown (.md)
+                    </button>
+                    <button type="button" id="btn-export-pdf" class="btn btn-secondary">
+                      Download PDF (.pdf)
+                    </button>
+                  </div>
+                  <details class="expander" open>
+                    <summary>Report Preview</summary>
+                    <div id="export-preview" class="expander-body markdown-body"></div>
+                  </details>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Compare Contracts Mode -->
+      <section id="mode-compare" class="hidden">
+        <div class="grid-2 compare-uploaders">
+          <div class="card uploader-card">
+            <label class="field-label" for="compare-file-a">Document A (Original / Baseline)</label>
+            <input type="file" id="compare-file-a" class="native-file-input" accept=".pdf,.docx,.txt,.png,.jpg,.jpeg" />
+          </div>
+          <div class="card uploader-card">
+            <label class="field-label" for="compare-file-b">Document B (Revised / Counterparty)</label>
+            <input type="file" id="compare-file-b" class="native-file-input" accept=".pdf,.docx,.txt,.png,.jpg,.jpeg" />
+          </div>
+        </div>
+
+        <div id="compare-empty" class="card empty-card">
+          <p class="muted-text">
+            Upload both Document A and Document B above to compare additions, removals, and risk shifts.
+          </p>
+        </div>
+
+        <div id="compare-actions" class="hidden">
+          <button type="button" id="btn-compare" class="btn btn-primary">Compare Documents</button>
+        </div>
+
+        <div id="compare-result-wrap" class="hidden">
+          <div class="card compare-result-box markdown-body" id="compare-result"></div>
+          <div class="action-row">
+            <button type="button" id="btn-download-compare" class="btn btn-secondary">
+              Download Comparison (.md)
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <footer class="legal-footer">
+        Disclaimer: AI-generated summaries, risk flags, and answers are for informational review only
+        and do not constitute formal legal advice.
+      </footer>
+    </main>
+  </div>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>

@@ -1,4 +1,4 @@
-from config.groq_client import DEFAULT_MODEL, client
+from config.groq_client import DEFAULT_MODEL, get_groq_client
 
 ANALYSIS_PROMPTS = {
     "entities": """Extract the key legal metadata from this document in clean Markdown bullets:
@@ -36,7 +36,7 @@ def analyze_legal_aspect(text: str, aspect: str, model: str = DEFAULT_MODEL) -> 
     )
 
     try:
-        response = client.chat.completions.create(
+        response = get_groq_client().chat.completions.create(
             model=model,
             messages=[
                 {
@@ -86,7 +86,7 @@ def compare_contracts(
 {excerpt_b}"""
 
     try:
-        response = client.chat.completions.create(
+        response = get_groq_client().chat.completions.create(
             model=model,
             messages=[
                 {
