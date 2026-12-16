@@ -467,7 +467,8 @@ html, body {
 
 .empty-grid {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  align-items: stretch;
   gap: 20px;
 }
 
@@ -581,7 +582,8 @@ html, body {
 /* Active Two-Pane Workbench */
 .workbench {
   display: grid;
-  grid-template-columns: 1fr 1.35fr;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  align-items: stretch;
   gap: 20px;
 }
 
@@ -595,11 +597,13 @@ html, body {
   font-size: 13px;
   font-weight: 500;
   line-height: 20px;
+  min-height: 20px;
   color: var(--text-secondary);
   margin: 0 0 8px 0;
   display: flex;
   justify-content: space-between;
   align-items: center;
+  gap: 8px;
 }
 
 .pane-meta {
@@ -612,6 +616,7 @@ html, body {
 
 .pane-box {
   height: 560px;
+  flex: 1 1 auto;
   background-color: var(--bg-surface);
   border: 1px solid var(--hairline);
   border-radius: 12px;
